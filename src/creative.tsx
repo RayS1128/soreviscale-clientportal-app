@@ -3,7 +3,7 @@ import { photo } from './media'
 import { useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Film, Image as ImageIcon, Images, MessageSquare, Play, Send, Undo2 } from 'lucide-react'
 import type { ReviewStatus } from './data'
-import { campaigns, creatives } from './data'
+import { campaigns, creatives, format, report } from './data'
 import { Dialog, Empty, Status } from './ui'
 
 interface Comment {author:string, body:string, time?:number, at:number}
@@ -21,15 +21,24 @@ function Thumb({id}: {id:number}) {
   </span>
 }
 type ListProps = {reviews:Reviews, open:(id:number)=>void}
-export function NeedsReview({reviews,open}: ListProps) {
-  const ids = pending(reviews)
+export function AdQueue({reviews,open,campaign}: ListProps & {campaign:number}) {
+  const [queue,setQueue] = useState<'Live'|'Needs review'>('Live')
+  const ids = (status:ReviewStatus) => creatives.flatMap((c,i) =>
+    (campaign < 0 || c.campaign === campaign) && reviews[i].status === status ? [i] : [])
   return <section className="card review-list">
-    <div className="card-head"><h2>Needs review <span className="count">{ids.length}</span></h2><a href="#creatives" className="text-link">View all <ArrowRight size={15}/></a></div>
-    {ids.map(i => <button key={i} onClick={() => open(i)} className="review-item">
-      <Thumb id={i}/><span className="item-title">{creatives[i].name}<small>{creatives[i].type} ad · Version {creatives[i].version}</small></span>
-      <ChevronRight size={17}/>
-    </button>)}
-    {!ids.length && <Empty><Check size={20}/> You’re all caught up.</Empty>}
+    <div className="queue-head">
+      <button aria-pressed={queue==='Live'} onClick={()=>setQueue('Live')}><i className="live-dot"/>Live ads <span>{ids('Live').length}</span></button>
+      <button aria-pressed={queue==='Needs review'} onClick={()=>setQueue('Needs review')}>Needs review <span>{ids('Needs review').length}</span></button>
+      <a href="#creatives" aria-label="See all creatives" className="icon-btn"><ArrowRight size={17}/></a>
+    </div>
+    {ids(queue).map(i => {
+      const ad = creatives[i]
+      return <button key={i} onClick={() => open(i)} className="review-item">
+        <Thumb id={i}/><span className="item-title">{ad.name}<small>{ad.type} · {campaigns[ad.campaign].name}</small></span>
+        <ChevronRight size={16}/>
+      </button>
+    })}
+    {!ids(queue).length && <Empty><Check size={18}/> No pending reviews</Empty>}
   </section>
 }
 
@@ -52,10 +61,12 @@ export function Library({reviews,open}: ListProps) {
   </>
 }
 const stamp = (t:number) => Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
-export function ReviewDialog({id, author, review, save, close}: {
+export function ReviewDialog({id, author, review, save, close, days, openCampaign}: {
+  days:number, openCampaign:(id:number)=>void,
   id:number, author:string, review:Review, save:(r:Review)=>void, close:()=>void
 }) {
   const creative = creatives[id]
+  const results = creative.status === 'Live' ? report(days,creative.campaign) : null
   const [slide,setSlide] = useState(0)
   const [comment,setComment] = useState('')
   const [prompt,setPrompt] = useState(false)
@@ -88,7 +99,19 @@ export function ReviewDialog({id, author, review, save, close}: {
       </div>
       <div className="feedback">
         <div className="row"><Status>{review.status}</Status><span>{creative.type} ad · V{creative.version}</span></div>
-        <p>{campaigns[creative.campaign].name} · Meta Ads</p>
+        {results ? <div className="delivery">
+          <small>Launched {creative.ago.toLowerCase()}</small>
+          <p>{creative.placements?.join(' · ')}</p>
+          <h3>Campaign results <small>Last {days} days</small></h3>
+          <button className="text-link" onClick={()=>openCampaign(creative.campaign)}>
+            {campaigns[creative.campaign].name}<ArrowRight size={14}/>
+          </button>
+          <div className="delivery-metrics">
+            <span><small>Spend</small>{format('spend',results.stats.spend)}</span>
+            <span><small>Leads</small>{results.stats.leads}</span>
+            <span><small>Cost per lead</small>{format('cpl',results.stats.cpl)}</span>
+          </div>
+        </div> : <p>{campaigns[creative.campaign].name} · Meta Ads</p>}
         <h3><MessageSquare size={16}/> Comments ({review.comments.length})</h3>
         <div className="comments" ref={comments}>
           {!review.comments.length && <p>Leave feedback for your creative team.</p>}

@@ -33,3 +33,16 @@ for (const period of periods) {
     assert.ok(!csv(data).includes('NaN'))
   })
 }
+
+test('campaign-filtered export only includes the selected campaign and the same leads as the dashboard', () => {
+  for (const period of periods) {
+    for (const [index,campaign] of campaigns.entries()) {
+      const data = report(period,index)
+      const rows = csv(data).split('\r\n').slice(2).map(row=>row.split(','))
+      assert.equal(rows.length,period)
+      assert.ok(rows.every(row => row[1]===campaign.name))
+      assert.equal(rows.reduce((sum,row)=>sum+Number(row[3]),0),data.stats.leads)
+      assert.equal(Math.round(rows.reduce((sum,row)=>sum+Number(row[2]),0)*100),Math.round(data.stats.spend*100))
+    }
+  }
+})

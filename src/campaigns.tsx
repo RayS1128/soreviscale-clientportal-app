@@ -1,35 +1,63 @@
 import { photo } from './media'
 import { useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Printer, Search } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Printer, Search } from 'lucide-react'
 import { campaigns, creatives, csv, currency, format, isoDate, metrics, report, shortDate, stageColors, stages } from './data'
+import type { Reviews } from './creative'
 import type { Lead, Report } from './data'
 import { Change } from './charts'
 import { Dialog, Empty, MetaLogo, Status } from './ui'
 
-export function Campaigns({days, open, compact = false}: {days:number, open:(id:number)=>void, compact?:boolean}) {
+export function Campaigns({days, open, compact = false, scope = -1}: {days:number, scope?:number, open:(id:number)=>void, compact?:boolean}) {
   const [filter, setFilter] = useState('All')
   const [query, setQuery] = useState('')
+  type Column = 'spend'|'leads'|'cpl'|'booked'
+  const [sort,setSort] = useState<{column:Column,desc:boolean}>({column:'spend',desc:true})
+  const header = (column:Column,label:string) => {
+    const active = column === sort.column
+    const Icon = sort.desc ? ArrowDown : ArrowUp
+    return <th aria-sort={!active ? 'none' : sort.desc ? 'descending' : 'ascending'}>
+      <button title={column==='cpl'?'Cost per lead':label} onClick={()=>setSort({column,desc:active?!sort.desc:true})}>
+        {label}{active && <Icon size={12}/>}
+      </button>
+    </th>
+  }
   const rows = campaigns.map((c, i) => ({...c, id: i, ...report(days,i).stats}))
-    .filter(c => (compact ? c.status === 'Active' : (filter === 'All' || filter === c.status)) && c.name.toLowerCase().includes(query.toLowerCase()))
+    .filter(c => (compact ? c.status === 'Active' && (scope < 0 || scope === c.id) : (filter === 'All' || filter === c.status)) && c.name.toLowerCase().includes(query.toLowerCase()))
+    .sort((a,b) => {
+      if (sort.column==='cpl' && (!a.leads || !b.leads)) return b.leads-a.leads
+      return (a[sort.column]-b[sort.column])*(sort.desc?-1:1)
+    })
+  if (compact && scope>=0) {
+    const c = campaigns[scope]
+    return <section className="card scoped-campaign">
+      <div className="card-head"><h2>{c.name}</h2><Status>{c.status}</Status></div>
+      <dl>
+        <dt>Goal</dt><dd>{c.goal}</dd>
+        <dt>Audience</dt><dd>{c.audience}</dd>
+        <dt>Cost per booking</dt><dd>{rows[0].booked ? currency(rows[0].spend/rows[0].booked) : '—'}</dd>
+      </dl>
+      <button className="text-link" onClick={()=>open(scope)}>Campaign details <ArrowRight size={15}/></button>
+    </section>
+  }
   return <section className={compact ? "card campaign-list" : "card campaign-list campaign-details"}>
-    {compact ? <div className="card-head"><h2>Active campaigns</h2><a className="text-link" href="#campaigns">View all <ArrowRight size={15}/></a></div>
+    {compact ? <div className="card-head"><h2>Active campaigns <span className="count">{rows.length}</span></h2><a className="text-link" href="#campaigns">View all <ArrowRight size={15}/></a></div>
       : <div className="filters"><div className="tabs">{['All','Active','Paused'].map(s => <button key={s} onClick={() => setFilter(s)} aria-pressed={filter === s}>{s}</button>)}</div>
         <label className="search"><Search size={16}/><input placeholder="Search campaigns" type="search" value={query} onChange={e => setQuery(e.target.value)} /></label></div>}
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Campaign</th>{!compact && <th>Status</th>}<th>Spend</th><th>Leads</th><th title="Cost per lead">CPL</th>{!compact && <><th>Booked</th><th>Won</th></>}<th/></tr></thead>
+        <thead><tr><th>Campaign</th>{!compact && <th>Status</th>}{header('spend','Spend')}{header('leads','Leads')}{header('cpl','CPL')}{header('booked','Booked')}{!compact && <th>Won</th>}<th/></tr></thead>
         <tbody>{rows.map(c => <tr key={c.id} onClick={() => open(c.id)}>
-          <td><button className="campaign-name"><img src={photo(c.image)} alt=""/><span>{c.name}</span>{compact && <i className="active-dot"/>}</button></td>
+          <td><button className="campaign-name">{compact ? <i className="active-dot"/> : <img src={photo(c.image)} alt=""/>}<span>{c.name}</span></button></td>
           {!compact && <td><Status>{c.status}</Status></td>}
           <td data-title="Spend">{currency(c.spend, compact?0:2)}</td><td data-title="Leads">{c.leads}</td><td data-title="CPL">{c.leads ? currency(c.cpl) : '—'}</td>
-          {!compact && <><td data-title="Booked">{c.booked}</td><td data-title="Won">{c.counts[4]}</td></>}<td><ChevronRight size={16}/></td>
+          <td data-title="Booked">{c.booked}</td>{!compact && <td data-title="Won">{c.counts[4]}</td>}<td><ChevronRight size={16}/></td>
         </tr>)}</tbody>
       </table>
       {!rows.length && <Empty>No campaigns match your search.</Empty>}
     </div>
   </section>
 }
-export function CampaignDialog({id, days, openCreative, pipeline, close}: {id:number, days:number, openCreative:(i:number)=>void, pipeline:()=>void, close:()=>void}) {
+export function CampaignDialog({id, reviews, days, openCreative, pipeline, close}: {id:number, reviews:Reviews, days:number, openCreative:(i:number)=>void, pipeline:()=>void, close:()=>void}) {
   const c = campaigns[id]
   const data = report(days,id)
   return <Dialog title={c.name} close={close}>
@@ -41,7 +69,7 @@ export function CampaignDialog({id, days, openCreative, pipeline, close}: {id:nu
       <button className="text-link" onClick={pipeline}>View campaign pipeline <ArrowRight size={15}/></button>
       <hr/><h3>Campaign creatives</h3>
       {creatives.map((a,i) => a.campaign === id && <button key={a.name} className="mini-link" onClick={() => openCreative(i)}>
-        <img src={photo(a.poster)} alt=""/><span>{a.name}</span><ArrowUpRight size={16}/>
+        <img src={photo(a.poster)} alt=""/><span>{a.name}<small>{reviews[i].status}</small></span><ArrowUpRight size={16}/>
       </button>)}
     </div>
   </Dialog>
@@ -109,6 +137,7 @@ export function Reports({data}: {data:Report}) {
       <div className="table-wrap"><table>
         <thead><tr><th>Campaign</th><th>Spend</th><th>Leads</th><th>CPL</th><th>Booked</th><th>Won</th></tr></thead>
         <tbody>{campaigns.map((c,i) => {
+          if (data.campaign>=0 && data.campaign!==i) return null
           const {stats} = report(data.days,i)
           return <tr key={i}><td>{c.name}</td><td data-title="Spend">{currency(stats.spend)}</td><td data-title="Leads">{stats.leads}</td><td data-title="CPL">{stats.leads ? currency(stats.cpl) : '—'}</td><td data-title="Booked">{stats.booked}</td><td data-title="Won">{stats.counts[4]}</td></tr>
         })}</tbody>
@@ -122,13 +151,13 @@ export function ExportDialog({data,close,print}: {data:Report, close:()=>void, p
     const href = URL.createObjectURL(new Blob([csv(data)], {type:'text/csv;charset=utf-8'}))
     const a = document.createElement('a')
     a.href = href
-    a.download = 'Alder-Homes-Meta-Ads-'+isoDate(data.current[0].date)+'-to-'+isoDate(data.current[data.days-1].date)+'.csv'
+    a.download = 'Alder-Homes-'+(campaigns[data.campaign]?.name.replaceAll(' ','-') ?? 'Meta-Ads')+'-'+isoDate(data.current[0].date)+'-to-'+isoDate(data.current[data.days-1].date)+'.csv'
     a.click()
     setTimeout(() => URL.revokeObjectURL(href),1000)
     close()
   }
   return <Dialog title="Export report" close={close}><div className="dialog-content">
-    <p>Alder Homes · {data.range} · Demo data</p>
+    <p>{campaigns[data.campaign]?.name ?? 'All campaigns'} · {data.range} · Demo data</p>
     <button className="option-row" onClick={download}><FileSpreadsheet/><span>Download CSV<small>Daily results by campaign</small></span><Download size={18}/></button>
     <button className="option-row" onClick={print}><Printer/><span>Print or save as PDF<small>Performance summary and campaign breakdown</small></span><ArrowUpRight size={18}/></button>
   </div></Dialog>

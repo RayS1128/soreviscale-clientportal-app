@@ -5,7 +5,7 @@ import { day, periods, shortDate } from './data'
 
 export function MetaLogo() {
   return <svg viewBox="0 0 36 24" width="23" height="17" fill="none" aria-label="Meta" role="img">
-    <path d="M18 9.2C14.5 4 12.5 2.3 9.9 2.3 5.3 2.3 2 11.3 2 16.2 2 19.6 3.5 21.7 6.4 21.7 9.2 21.7 10.5 20.1 13.6 15L20.2 5.5C22.1 3.1 23.6 2.3 25.6 2.3 30.1 2.3 34 10.3 34 16.2 34 19.5 32.4 21.7 29.6 21.7 26.7 21.7 25.4 19.7 22.3 15.1L18 9.2Z" stroke="#0866ff" strokeWidth="4" />
+    <path d="M18 9.2C14.5 4 12.5 2.3 9.9 2.3 5.3 2.3 2 11.3 2 16.2 2 19.6 3.5 21.7 6.4 21.7 9.2 21.7 10.5 20.1 13.6 15L20.2 5.5C22.1 3.1 23.6 2.3 25.6 2.3 30.1 2.3 34 10.3 34 16.2 34 19.5 32.4 21.7 29.6 21.7 26.7 21.7 25.4 19.7 22.3 15.1L18 9.2Z" stroke="#369fff" strokeWidth="4" />
   </svg>
 }
 export function SlackLink() {

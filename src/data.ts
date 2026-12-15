@@ -17,14 +17,15 @@ export interface Creative {
   status: ReviewStatus
   ago: string
   slides?: string[]
+  placements?: string[]
 }
 export const creatives: Creative[] = [
   { name: 'Meet Your Designer', campaign: 0, poster: 'remodeling-portrait', type: 'Video', version: 2, status: 'Needs review', ago: '2 hours ago' },
   { name: 'The Bath Transformation', campaign: 2, poster: 'bath-after', type: 'Carousel', version: 1, status: 'Needs review', slides: ['bath-before', 'bath-after'], ago: '5 hours ago' },
-  { name: 'The Heart of the Home', campaign: 0, poster: 'remodeling-job', type: 'Image', version: 3, status: 'Live', ago: 'Yesterday' },
-  { name: 'A Brighter Living Room', campaign: 1, poster: 'living-after', type: 'Carousel', version: 2, status: 'Live', slides: ['living-before', 'living-after'], ago: '3 days ago' },
-  { name: 'Desert Retreat', campaign: 2, poster: 'bath-after', type: 'Image', version: 2, status: 'Live', ago: '6 days ago' },
-  { name: 'A New Kitchen', campaign: 0, poster: 'kitchen-after', type: 'Carousel', version: 1, status: 'Live', slides: ['kitchen-before', 'kitchen-after'], ago: '8 days ago' },
+  { name: 'The Heart of the Home', placements: ['Facebook Feed', 'Instagram Feed'], campaign: 0, poster: 'remodeling-job', type: 'Image', version: 3, status: 'Live', ago: 'Yesterday' },
+  { name: 'A Brighter Living Room', placements: ['Facebook Feed', 'Instagram Stories'], campaign: 1, poster: 'living-after', type: 'Carousel', version: 2, status: 'Live', slides: ['living-before', 'living-after'], ago: '3 days ago' },
+  { name: 'Desert Retreat', placements: ['Facebook Feed', 'Instagram Feed', 'Instagram Stories'], campaign: 2, poster: 'bath-after', type: 'Image', version: 2, status: 'Live', ago: '6 days ago' },
+  { name: 'A New Kitchen', placements: ['Facebook Feed', 'Instagram Feed'], campaign: 0, poster: 'kitchen-after', type: 'Carousel', version: 1, status: 'Live', slides: ['kitchen-before', 'kitchen-after'], ago: '8 days ago' },
   { name: 'Behind the Design', campaign: 3, poster: 'remodeling-set', type: 'Image', version: 1, status: 'Paused', ago: '34 days ago' },
 ]
 export type Metric = 'spend' | 'leads' | 'cpl' | 'booked'
@@ -35,7 +36,7 @@ export const metrics: { key: Metric, label: string, definition: string }[] = [
   { key: 'booked', label: 'Appointments', definition: 'Leads from the selected period who booked a consultation, including closed deals.' },
 ]
 export const stages = ['Leads', 'Contacted', 'Qualified', 'Booked', 'Won']
-export const stageColors = ['#315efb', '#5683ff', '#76a3ff', '#9bc6ff', '#b7dcfc']
+export const stageColors = ['#42cafe', '#40bcf5', '#3faeed', '#4b9ded', '#6494ee']
 export const periods = [7, 14, 30, 90]
 export const currency = (n: number, digits = 2) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits })
 export const format = (metric: Metric, n: number) => metric === 'spend' || metric === 'cpl' ? currency(n, metric === 'spend' && Number.isInteger(n) ? 0 : 2) : n.toLocaleString('en-US')
@@ -92,14 +93,14 @@ export function report(days: number, campaign = -1) {
   const current = series.slice(-days)
   const prior = series.slice(0, days)
   const range = (rows: Daily[]) => shortDate(rows[0].date) + ' – ' + shortDate(rows[days - 1].date, true)
-  return { days, current, prior, stats: total(current), prev: total(prior), range: range(current), prevRange: range(prior) }
+  return { days, campaign, current, prior, stats: total(current), prev: total(prior), range: range(current), prevRange: range(prior) }
 }
 export type Report = ReturnType<typeof report>
 export const change = (current: number, prev: number) => prev ? Math.round((current - prev) / prev * 1000) / 10 : null
 
 export function csv(data: Report) {
   const {current, days} = data
-  const rows = campaigns.map((c, i) => ({ name: c.name, ...report(days, i) }))
+  const rows = campaigns.map((c, i) => ({ name: c.name, ...report(days, i) })).filter(r => data.campaign < 0 || r.campaign === data.campaign)
   const values = rows.flatMap(c => c.current.map(d => [isoDate(d.date), c.name, d.spend.toFixed(2), d.leads, d.leads ? d.cpl.toFixed(2) : '', ...d.counts.slice(1)]))
   return [
     ['Alder Homes', 'Meta Ads', 'Demo data', isoDate(current[0].date), isoDate(current[days - 1].date)],

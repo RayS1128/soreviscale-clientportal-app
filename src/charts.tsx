@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarCheck2, Check, ChevronDown, CircleDollarSign, Target, UsersRound } from 'lucide-react'
 import { change, format, metrics, shortDate, stageColors, stages } from './data'
 import type { Metric, Report, Stats } from './data'
-import { MetaLogo, Popover } from './ui'
+import { Popover } from './ui'
 
 const metricIcons = { spend: CircleDollarSign, leads: UsersRound, cpl: Target, booked: CalendarCheck2 }
 const x = (index: number, length: number) => index * 100 / (length - 1)
@@ -45,17 +45,17 @@ export function Change({metric, stats, prev}: {metric: Metric, stats: Stats, pre
   if (delta === null || !delta) return <span className="change neutral">{delta === null ? '—' : '0%'}</span>
   const positive = metric === 'cpl' ? delta < 0 : delta > 0
   const Arrow = delta > 0 ? ArrowUpRight : ArrowDownRight
-  return <span className={'change ' + (positive ? 'up' : 'down')}><Arrow size={14} strokeWidth={2.2} aria-label={delta > 0 ? 'Up' : 'Down'}/>{Math.abs(delta)}%</span>
+  return <span className={'change ' + (metric==='spend' ? 'neutral' : positive ? 'up' : 'down')}><Arrow size={14} strokeWidth={2.2} aria-label={delta > 0 ? 'Up' : 'Down'}/>{Math.abs(delta)}%</span>
 }
-export function Metrics({data, select}: {data: Report, select: (m: Metric) => void}) {
-  return <div className="metrics">
+export function Metrics({data, select, active}: {data: Report, active:Metric, select: (m: Metric) => void}) {
+  return <div className="metrics" aria-label="Choose a metric to chart">
     {metrics.map(({key,label,definition}) => {
       const Icon = metricIcons[key]
-      return <button key={key} className={'card metric metric-'+key} onClick={() => select(key)}
+      return <button key={key} aria-pressed={key===active} className={'card metric metric-'+key} onClick={() => select(key)}
         title={definition+' View trend'} aria-label={'Show '+ label + ' trend, '+ format(key, data.stats[key])}>
         <span className="metric-name"><Icon size={17}/>{label}</span>
         <span className="metric-val">{format(key, data.stats[key])}</span>
-        <span className="metric-change"><Change metric={key} {...data}/><span>vs prev. period</span></span>
+        <span className="metric-change"><Change metric={key} {...data}/><span>vs prior {data.days}d</span></span>
         <Sparkline values={data.current.map(d => d[key])}/>
       </button>
     })}
@@ -75,11 +75,12 @@ export function Performance({data, metric, select}: {data: Report, metric: Metri
   const n = current.length
   const active = Math.min(point ?? Math.round((n-1)*.655), n-1)
   const offset = x(active,n)
+  const displayValue = (value:number) => metric==='cpl' && !value ? '—' : format(metric,value)
   const label = metrics.find(m => m.key === metric)!.label
   const indices = Array.from({length:7}, (_, i) => Math.round((n-1)*i/6))
   return <section className="card performance">
     <div className="card-head">
-      <h2><MetaLogo/>Ad performance</h2>
+      <h2>Performance trend</h2>
       <Popover buttonClass="button compact" trigger={<>{label}<ChevronDown size={14}/></>}>
         {close => <div className="choices">{metrics.map(m => <button key={m.key} aria-pressed={metric===m.key} onClick={() => {select(m.key);close()}}>{m.label}{m.key === metric && <Check size={14}/>}</button>)}</div>}
       </Popover>
@@ -90,7 +91,7 @@ export function Performance({data, metric, select}: {data: Report, metric: Metri
     </div>
     <div className="graph">
       <div className="plot" tabIndex={0} role="slider" aria-label={label + ' by day'} aria-valuemin={1} aria-valuemax={n} aria-valuenow={active+1}
-        aria-valuetext={shortDate(data.current[active].date) + ', ' + format(metric, current[active]) + ' ' + label + (compare ? ', previously '+format(metric,prior[active]) : '')}
+        aria-valuetext={shortDate(data.current[active].date) + ', ' + displayValue(current[active]) + ' ' + label + (compare ? ', previously '+displayValue(prior[active]) : '')}
         onKeyDown={e => {
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {e.preventDefault(); setPoint(Math.max(0,Math.min(n - 1,active + (e.key === 'ArrowLeft' ? -1 : 1))))}
           if (e.key === 'Home') setPoint(0)
@@ -103,19 +104,19 @@ export function Performance({data, metric, select}: {data: Report, metric: Metri
         {[4,3,2,1,0].map(i => <div key={i} className="gridline" style={{bottom: (25*i)+'%'}}><span>{metric === 'spend' || metric === 'cpl' ? '$' : ''}{step*i}</span></div>)}
         <svg className="plot-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs><linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
-            <stop stopColor="#3777ff" stopOpacity=".26"/><stop offset="1" stopColor="#4188ff" stopOpacity=".015"/>
+            <stop stopColor="#15b9fc" stopOpacity=".26"/><stop offset="1" stopColor="#15b9fc" stopOpacity=".015"/>
           </linearGradient></defs>
           <path d={path+' L100,100 0,100Z'} fill={'url(#'+fillId+')'}/>
-          {compare && <path d={line(prior,0,max)} stroke="#adb9cc" strokeDasharray="5 5" strokeWidth="2" vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round"/>}
-          <path d={path} stroke="#336dff" strokeWidth="2.7" vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round"/>
+          {compare && <path d={line(prior,0,max)} stroke="#61758e" strokeDasharray="5 5" strokeWidth="2" vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round"/>}
+          <path d={path} stroke="#47caff" strokeWidth="2.4" vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round"/>
         </svg>
         {indices.map((i,j) => <span key={i} className={'axis-label tick-'+j} style={{left:x(i,n)+'%'}}>{shortDate(data.current[i].date)}</span>)}
         <div className="guide" style={{left: offset+'%', top: (1-current[active]/max)*100+'%'}}>
           <div className="focus-dot"/>
           <div className={'tooltip' + (offset>70?' flip':offset>50?' flip-narrow':'') + (current[active]/max < .28?' above':'')}>
             <strong>{shortDate(data.current[active].date)}</strong>
-            <div><i/>{format(metric,current[active])} {metric === 'leads' || metric === 'booked' ? label.toLowerCase() : label}</div>
-            {compare && point !== null && <div className="prev-tip"><i/>{format(metric,prior[active])} previous</div>}
+            <div><i/>{displayValue(current[active])} {metric === 'leads' || metric === 'booked' ? label.toLowerCase() : label}</div>
+            {compare && point !== null && <div className="prev-tip"><i/>{displayValue(prior[active])} previous</div>}
           </div>
         </div>
       </div>
@@ -123,38 +124,15 @@ export function Performance({data, metric, select}: {data: Report, metric: Metri
   </section>
 }
 
-// Rounded stage transitions, with a minimum width for the final tap target.
-function funnelShape(counts: number[]) {
-  const heights = counts.map(n => 4 + 39 * n / counts[0])
-  function edge(direction: number) {
-    const points = heights.map((h,i) => [i*65+30,43+h*direction])
-    if (direction > 0) points.reverse()
-    let d = direction === 1 ? 'L320,' : 'M0,'
-    d += points[0][1]
-    points.forEach(([left,y],i) => {
-      const [right,next] = points[i+1] ?? [direction===1?0:320,y]
-      const slope = (n:number) => n===0 || n===points.length-1 ? 0 : (points[n+1][1]-points[n-1][1])/6
-      d += i === 0 ? ' L'+left+','+y : ''
-      d += i===points.length-1 ? ' L'+right+','+next :
-        ' C'+[left+(right-left)/3,y+slope(i),right-(right-left)/3,next-slope(i+1),right,next].join(',')
-    })
-    return d
-  }
-  return edge(-1)+edge(1)+'Z'
-}
-
 export function PipelineSummary({stats, open}: {stats: Stats, open: (i:number) => void}) {
-  const id = useId()
-  const [focus, setFocus] = useState<number|null>(null)
   return <section className="card funnel-card">
     <div className="card-head"><h2>Lead pipeline</h2><button className="text-link" onClick={() => open(0)}>View all <ArrowRight size={15}/></button></div>
-    <svg className="funnel" viewBox="0 0 320 86" preserveAspectRatio="none" aria-label="Stages from first inquiry to won deal" role="img">
-      <defs><clipPath id={id}><path d={funnelShape(stats.counts)} /></clipPath></defs>
-      <g clipPath={'url(#'+id+')'}>{stages.map((name,i) => <rect key={name} x={i*65} width="60" height="86" rx="4" fill={stageColors[i]} opacity={focus === null || focus===i?1:.5}
-        onMouseEnter={() => setFocus(i)} onMouseLeave={() => setFocus(null)} onClick={() => open(i)}><title>{name} · {stats.counts[i]}</title></rect>)}</g>
-    </svg>
-    <div className="funnel-rows">{stages.map((name,i) => <button key={name} onClick={() => open(i)} onMouseEnter={() => setFocus(i)} onMouseLeave={() => setFocus(null)}>
-      <i style={{backgroundColor:stageColors[i]}}/>{name}<b>{stats.counts[i]}</b><span>{Math.round(stats.counts[i]/stats.leads*1000)/10}%</span>
-    </button>)}</div>
+    <div className="funnel-rows">{stages.map((name,i) => {
+      const pct = stats.leads ? Math.round(stats.counts[i]/stats.leads*1000)/10 : 0
+      return <button key={name} onClick={() => open(i)}>
+        {name}<span className="track"><i style={{background:stageColors[i],width:pct+'%'}}/></span>
+        <b>{stats.counts[i]}</b><span>{pct}%</span>
+      </button>
+    })}</div>
   </section>
 }

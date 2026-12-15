@@ -3,15 +3,15 @@ import { photo } from './media'
 import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Activity as Pulse, Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Clapperboard, Columns3,
+  Activity as Pulse, Bell, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Clapperboard, Columns3,
   Download, FileChartColumn, LayoutDashboard, Megaphone, Menu, PanelLeft, Settings, X,
 } from 'lucide-react'
-import { activeCount, campaigns, metrics, report } from './data'
+import { campaigns, metrics, report } from './data'
 import type { Lead, Metric } from './data'
 import { Dialog, HouseMark, MetaLogo, PeriodPicker, Popover, SlackLink } from './ui'
 import { Metrics, Performance, PipelineSummary } from './charts'
 import { CampaignDialog, Campaigns, ExportDialog, LeadDialog, Pipeline, Reports } from './campaigns'
-import { Activity, events, initialReviews, Library, NeedsReview, pending, ReviewDialog } from './creative'
+import { Activity, events, initialReviews, Library, AdQueue, pending, ReviewDialog } from './creative'
 import './style.css'
 
 const pages = {
@@ -47,7 +47,9 @@ function App() {
   const [campaign, filterCampaign] = useState(-1)
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(false)
-  const data = useMemo(() => report(days),[days])
+  const [scope, setScope] = useState(-1)
+  const selected = page === 'overview' || page === 'reports' ? scope : -1
+  const data = useMemo(() => report(days,selected),[days,selected])
   const count = pending(demo.reviews).length
   const close = () => setModal(null)
   const openCreative = (id:number) => setModal({type:'creative',id})
@@ -93,7 +95,7 @@ function App() {
   const overview = page==='overview'
   const filterable = page!=='creatives' && page!=='updates'
   const subhead = {
-    overview: <><span className="live-dot"/><a href="#campaigns">{activeCount} campaigns live</a><i/>Updated 2 min ago</>,
+    overview: null,
     campaigns: 'Meta Ads · '+data.range,
     pipeline: 'Select a stage to see every lead that reached it.',
     reports: 'Alder Homes · Meta Ads · '+data.range,
@@ -131,12 +133,11 @@ function App() {
         </div>
       </aside>
       <main inert={mobile}>
-        <div className="panorama" aria-hidden="true"/>
         <div className="content">
           <header>
             <button className="icon-btn collapse" aria-label={collapsed?'Show sidebar':'Hide sidebar'} onClick={() => setCollapsed(!collapsed)}><PanelLeft size={18}/></button>
             <button className="icon-btn hamburger" aria-label="Open menu" onClick={() => setMobile(true)}><Menu size={21}/></button>
-            <span className="divider"/><span className="breadcrumb">{pages[page].title}</span><span className="demo-label">Demo</span>
+            <span className="divider"/><span className="brand-crumb">Alder Homes <ChevronRight size={14}/></span><span className="breadcrumb">{pages[page].title}</span><span className="demo-label">Demo</span>
             <SlackLink/><span className="divider"/>
             <Popover label="Notifications" buttonClass="icon-btn bell" trigger={<><Bell size={19}/>{!demo.read && <i className="unread"/>}</>}>
               {dismiss => <div className="notifications">
@@ -147,24 +148,33 @@ function App() {
             </Popover>
           </header>
           <div className="page-head">
-            <div><h1>{overview?'Welcome back, '+demo.name.split(' ')[0]:pages[page].title}</h1>
-              <div className="subhead">{subhead[page]}</div>
+            <div><h1>{overview ? <><MetaLogo/>Meta Ads dashboard</> : pages[page].title}</h1>
+              {subhead[page] && <div className="subhead">{subhead[page]}</div>}
             </div>
             {filterable && <div className="page-actions">
               <PeriodPicker days={days} setDays={setDays}/>
-              {(overview || page==='reports' || page==='campaigns') && <button className="button primary" onClick={() => show('export')}><Download size={16}/>Export report</button>}
+              {(overview || page === 'reports') && <Popover buttonClass="button scope" label="Filter by campaign"
+                trigger={<><Megaphone size={16}/><span>{campaigns[scope]?.name ?? 'All campaigns'}</span><ChevronDown size={14}/></>}>
+                {dismiss => <div className="choices campaign-options">
+                  {[-1,...campaigns.flatMap((c,i)=>c.status==='Active'?[i]:[])].map(i =>
+                    <button key={i} aria-pressed={scope===i} onClick={() => {setScope(i); dismiss()}}>
+                      {campaigns[i]?.name ?? 'All campaigns'}{i===scope && <Check size={15}/>}
+                    </button>)}
+                </div>}
+              </Popover>}
+              {(overview || page==='reports' || page==='campaigns') && <button className="button primary" aria-label="Export report" onClick={() => show('export')}><Download size={16}/>Export report</button>}
             </div>}
           </div>
           {overview && <>
-            <Metrics data={data} select={m => {
+            <Metrics data={data} active={metric} select={m => {
               setMetric(m)
               if (window.matchMedia('(max-width: 700px)').matches) document.querySelector('.performance')?.scrollIntoView({behavior:'smooth',block:'center'})
             }}/>
             <div className="overview-grid">
               <Performance data={data} metric={metric} select={setMetric}/>
-              <PipelineSummary stats={data.stats} open={pipeline}/>
-              <Campaigns compact days={days} open={openCampaign}/>
-              <NeedsReview reviews={demo.reviews} open={openCreative}/>
+              <AdQueue key={scope} campaign={scope} reviews={demo.reviews} open={openCreative}/>
+              <Campaigns compact scope={scope} days={days} open={openCampaign}/>
+              <PipelineSummary stats={data.stats} open={i=>pipeline(i,scope)}/>
             </div>
           </>}
           {page === 'campaigns' && <Campaigns days={days} open={openCampaign}/>}
@@ -177,9 +187,9 @@ function App() {
       </main>
     </div>
     <div className="print-only"><h1>Alder Homes</h1><Reports data={data}/></div>
-    {modal?.type === 'campaign' && <CampaignDialog id={modal.id} days={days} openCreative={openCreative} close={close} pipeline={() => pipeline(0,modal.id)}/>}
+    {modal?.type === 'campaign' && <CampaignDialog id={modal.id} reviews={demo.reviews} days={days} openCreative={openCreative} close={close} pipeline={() => pipeline(0,modal.id)}/>}
     {modal?.type === 'lead' && <LeadDialog lead={modal.lead} close={close} campaign={() => openCampaign(modal.lead.campaign)}/>}
-    {modal?.type === 'creative' && <ReviewDialog author={demo.name} id={modal.id} review={demo.reviews[modal.id]} save={review => setDemo({...demo,reviews:{...demo.reviews,[modal.id]:review}})} close={close}/>}
+    {modal?.type === 'creative' && <ReviewDialog days={days} openCampaign={openCampaign} author={demo.name} id={modal.id} review={demo.reviews[modal.id]} save={review => setDemo({...demo,reviews:{...demo.reviews,[modal.id]:review}})} close={close}/>}
     {modal?.type === 'export' && <ExportDialog data={data} close={close} print={() => {close(); requestAnimationFrame(() => window.print())}}/>}
     {modal?.type === 'settings' && <SettingsDialog demo={demo} close={close} save={next => {setDemo(next);setDays(next.period);close()}}/>}
     {modal?.type === 'account' && <Dialog title="Your workspace" close={close}>
